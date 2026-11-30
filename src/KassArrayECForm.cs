@@ -259,10 +259,6 @@ namespace RD_AAOW
 				selectedIndex = kl.ItemsCount - 1;
 				}
 
-			/*uint pagesCount = kl.ItemsCount / itemsPerPage;
-			if (kl.ItemsCount % itemsPerPage != 0)
-				pagesCount++;*/
-
 			GoToFirstPage.Enabled = GoToPreviousPage.Enabled = (currentPage > 0);
 			GoToLastPage.Enabled = GoToNextPage.Enabled = (currentPage < (int)PagesCount - 1);
 
@@ -305,9 +301,7 @@ namespace RD_AAOW
 
 				// Блокировка и применение размера (минимально необходимого для точного
 				// триггеринга VerticalScroll.Visible)
-				l.MaximumSize = l.MinimumSize = new Size (KKTList.Width - 6 -
-					/*((kl.ItemsCount > visibleNotificationsInList) ? 18 : 0), 0);*/
-					18, 0);
+				l.MaximumSize = l.MinimumSize = new Size (KKTList.Width - 6 - 18, 0);
 				l.AutoSize = true;
 
 				// Добавление
@@ -316,15 +310,7 @@ namespace RD_AAOW
 
 			// Придётся прогонять ещё раз, поскольку статус VerticalScroll.Visible определяется только
 			// по окончании загрузки списка
-			for (int i = 0; i < KKTList.Controls.Count; i++)
-				{
-				Label l = (Label)KKTList.Controls[i];
-
-				l.AutoSize = false;
-				l.MaximumSize = l.MinimumSize = new Size (KKTList.Width - 6 -
-					(KKTList.VerticalScroll.Visible ? 18 : 0), 0);
-				l.AutoSize = true;
-				}
+			ReevaluateScrollPositions ();
 
 			// Прочее
 			BAddSameOwner.Enabled = BUpdate.Enabled = BRemove.Enabled = BUpdateContacts.Enabled =
@@ -333,6 +319,7 @@ namespace RD_AAOW
 			uint yWarnings = 0;
 			uint rWarnings = 0;
 
+			// Расчёт статистики
 			for (uint i = 0; i < kl.ItemsCount; i++)
 				{
 				if (kl.GetNoControlStatus (i))
@@ -387,6 +374,21 @@ namespace RD_AAOW
 				KKTList.ScrollControlIntoView (KKTList.Controls[idx]);
 			}
 
+		// Пересчёт расположения полос прокрутки за счёт 
+		private void ReevaluateScrollPositions ()
+			{
+			int left = (KKTList.VerticalScroll.Visible ? 18 : 0);
+
+			for (int i = 0; i < KKTList.Controls.Count; i++)
+				{
+				Label l = (Label)KKTList.Controls[i];
+
+				/*l.AutoSize = false;*/
+				l.MaximumSize = l.MinimumSize = new Size (KKTList.Width - 6 - left, 0);
+				/*l.AutoSize = true;*/
+				}
+			}
+
 		// Выбор ККТ в списке
 		private void KKTList_LabelClicked (object sender, EventArgs e)
 			{
@@ -406,6 +408,8 @@ namespace RD_AAOW
 				((Label)KKTList.Controls[(int)(i % itemsPerPage)]).BorderStyle = (i == selectedIndex) ?
 					BorderStyle.FixedSingle : BorderStyle.None;
 				}
+
+			ReevaluateScrollPositions ();
 
 			// Загрузка состояния
 			if (kl.ItemsCount < 1)
