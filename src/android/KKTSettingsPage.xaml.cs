@@ -5,7 +5,6 @@ namespace RD_AAOW
 	/// <summary>
 	/// Класс описывает страницу настроек программы
 	/// </summary>
-	/*[XamlCompilation (XamlCompilationOptions. Compile)]*/
 	public partial class KKTSettingsPage: ContentPage
 		{
 		/// <summary>

@@ -7,7 +7,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-/*[assembly: XamlCompilation (XamlCompilationOptions. Compile)]*/
 namespace RD_AAOW
 	{
 	/// <summary>
@@ -481,8 +480,8 @@ namespace RD_AAOW
 
 					string outFile = kl.ExportDataForExchange ();
 
-					await RDGenerics.SaveToFile ("Данные для обмена " + ProgramDescription.AssemblyMainName +
-						".cfg", outFile, RDEncodings.UTF8);
+					await RDGenerics.SaveToFile ("Настройки ККТ для " + ProgramDescription.AssemblyMainName +
+						KAECList.SettingsExchangeExt, outFile, RDEncodings.UTF8);
 					break;
 
 				// Настройки

@@ -5,7 +5,6 @@ namespace RD_AAOW
 	/// <summary>
 	/// Класс описывает страницу оглавления приложения
 	/// </summary>
-	/*[XamlCompilation (XamlCompilationOptions. Compile)]*/
 	public partial class KKTListPage: ContentPage
 		{
 		/// <summary>
