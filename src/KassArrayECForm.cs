@@ -33,9 +33,6 @@ namespace RD_AAOW
 		private uint currentPage = 0;
 		private const uint itemsPerPage = 9;
 
-		/*// Число оповещений, видимых в поле списка без прокрутки
-		private const uint visibleNotificationsInList = 10;*/
-
 		// Стандартные компоненты стиля полей списка ККТ
 		private Font kktFont;
 		private Padding kktMargin = new Padding (3, 3, 3, 3);
@@ -382,10 +379,7 @@ namespace RD_AAOW
 			for (int i = 0; i < KKTList.Controls.Count; i++)
 				{
 				Label l = (Label)KKTList.Controls[i];
-
-				/*l.AutoSize = false;*/
 				l.MaximumSize = l.MinimumSize = new Size (KKTList.Width - 6 - left, 0);
-				/*l.AutoSize = true;*/
 				}
 			}
 
@@ -623,7 +617,7 @@ namespace RD_AAOW
 		// Короткая подсказка по сортировке списка
 		private void ShortTipButton_Click (object sender, EventArgs e)
 			{
-			RDInterface.MessageBox (RDMessageFlags.Information | RDMessageFlags.LockSmallSize,
+			RDInterface.MessageBox (RDMessageFlags.Information /*| RDMessageFlags.LockSmallSize*/,
 				"ККТ в списке отсортированы по порядку истечения сроков жизни ФН, начиная с тех, " +
 				"замена которых потребуется раньше всех (относительно текущей даты)");
 			}

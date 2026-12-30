@@ -216,7 +216,7 @@ namespace RD_AAOW
 	/// </summary>
 	public class KKTSerial
 		{
-		// Переменные
+		// Параметры ККТ
 		private List<string> names = [];
 		private List<uint> serialLengths = [];
 		private List<string> serialSamples = [];
@@ -230,8 +230,10 @@ namespace RD_AAOW
 		private List<KKTDeviceTypes> serialDeviceTypes = [];
 		private List<KKTAccTypes> serialAccTypes = [];
 
+		// Таблица регионов
 		private List<string> regions = [];
 
+		// Таблица статистики
 		private uint[] registryStats = [
 			0,	// 0. Всего
 			0,	// 1. Известные сигнатуры
@@ -241,8 +243,21 @@ namespace RD_AAOW
 			0,	// 5. Не поддерживают актуальные версии ФФД
 			0, 0, 0, 0,	// 6-9. Поддержка ФФД
 			];
+		private const byte statsTotal = 0;
+		private const byte statsKnownSignatures = 1;
+		private const byte statsPreciseSignatures = 2;
+		private const byte statsExcluded = 3;
+		private const byte statsSupportTSPI = 4;
+		private const byte statsDontSupport12 = 5;
 		private const byte ffdStatsBase = 6;
 
+		/*// Псевдонимы ТС ПИоТ*/
+		// https://честныйзнак.рф/upload/Реестр_технических_средств_получения_информации_о_товаре.pdf
+		/*private const string tspiAliases =
+			"ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+			"abcdefghijklmnopqrstuvwxyz";*/
+
+		// Смещение поиска по ККТ
 		private int lastSearchOffset = 0;
 
 		/// <summary>
@@ -260,31 +275,20 @@ namespace RD_AAOW
 			StringReader SR = new StringReader (buf);
 
 			// Карта индексов ТС ПИоТ
-			List<char> tsMapNames = [];
-			List<byte[]> tsMapIndexes = [];
-			List<string[]> tspiValues = [];
+			List<string[]> tspiValues2 = [];
 
 			string str;
 			char[] splitter = ['\t'];
 
 			while (!string.IsNullOrWhiteSpace (str = SR.ReadLine ()))
-				tspiValues.Add (str.Split (splitter, StringSplitOptions.RemoveEmptyEntries));
-
-			char[] numbersSplitter = [' '];
-			while (!string.IsNullOrWhiteSpace (str = SR.ReadLine ()))
-				{
-				string[] map = str.Split (splitter, StringSplitOptions.RemoveEmptyEntries);
-				tsMapNames.Add (map[0][0]);
-
-				List<byte> numbersB = [];
-				string[] numbersS = map[1].Split (numbersSplitter, StringSplitOptions.RemoveEmptyEntries);
-				for (int n = 0; n < numbersS.Length; n++)
-					numbersB.Add (byte.Parse (numbersS[n]));
-
-				tsMapIndexes.Add (numbersB.ToArray ());
-				}
+				tspiValues2.Add (str.Split (splitter, StringSplitOptions.RemoveEmptyEntries));
 
 			SR.Close ();
+
+			// Сборка псевдонимов
+			string tspiAliases = "";
+			for (int i = 0; i < tspiValues2.Count; i++)
+				tspiAliases += tspiValues2[i][1];
 
 			// Получение файла заводских номеров и моделей
 #if !ANDROID
@@ -295,6 +299,21 @@ namespace RD_AAOW
 			buf = RDGenerics.GetEncoding (RDEncodings.UTF8).GetString (data);
 			SR = new StringReader (buf);
 
+			const byte fieldName = 0;
+			const byte fieldVersion = 1;
+
+			const byte fieldType = 2;
+			const byte fieldTypePrinter = 0;
+			const byte fieldTypeDevice = 3;
+			const byte fieldTypePower = 4;
+
+			const byte fieldTSPI = 3;
+			const byte fieldFFD = 4;
+			const byte fieldFlags = 5;
+			const byte fieldSNLength = 6;
+			const byte fieldSNSignature = 7;
+			const byte fieldSNOffset = 8;
+
 			// Чтение параметров
 			SR.ReadLine ();	// Заголовок
 			while (!string.IsNullOrWhiteSpace (str = SR.ReadLine ()))
@@ -302,24 +321,25 @@ namespace RD_AAOW
 				string[] values = str.Split (splitter, StringSplitOptions.RemoveEmptyEntries);
 
 				// Защита
-				if (values.Length < 5)
+				if (values.Length < fieldFlags + 1)
 					throw new Exception ("Invalid data at point 1, debug is required");
 
-				if (values[2].Length != 6)
+				if (values[fieldType].Length < 5)
 					throw new Exception ("Invalid data at point 3, debug is required");
 
 				// Флаги (дополняются и прописываются ниже)
-				KKTSerialFlags flags = (KKTSerialFlags)uint.Parse (values[4], RDGenerics.HexNumberStyle);
+				KKTSerialFlags flags = (KKTSerialFlags)uint.Parse (values[fieldFlags],
+					RDGenerics.HexNumberStyle);
 
 				// > Общее число моделей
 				if (!flags.HasFlag (KKTSerialFlags.DifferentImplementations))
-					registryStats[0]++;
+					registryStats[statsTotal]++;
 
 				// Поддержка ФФД
 				FFDSupportStates state = FFDSupportStates.None;
 				for (int i = 0; i < ffdNames.Length; i++)
 					{
-					switch (values[3][i])
+					switch (values[fieldFFD][i])
 						{
 						case 'S':
 							state |= (FFDSupportStates)(1 << i);
@@ -343,11 +363,11 @@ namespace RD_AAOW
 						}
 					}
 
-				names.Add (values[0]);
-				serialVersions.Add (values[1]);
+				names.Add (values[fieldName]);
+				serialVersions.Add (values[fieldVersion]);
 
 				// Параметры принтера
-				switch (values[2][0])
+				switch (values[fieldType][fieldTypePrinter])
 					{
 					case '?':
 						serialPaperWidths.Add (KKTPaperTypes.Unknown);
@@ -365,14 +385,14 @@ namespace RD_AAOW
 						break;
 
 					default:
-						uint paper = uint.Parse (values[2].Substring (0, 3));
+						uint paper = uint.Parse (values[fieldType].Substring (0, 3));
 						serialPaperWidths.Add ((KKTPaperTypes)(paper / 100));
 						serialPaperLengths.Add ((byte)(paper % 100));
 						break;
 					}
 
 				// Тип устройства
-				switch (values[2][3])
+				switch (values[fieldType][fieldTypeDevice])
 					{
 					case '?':
 						serialDeviceTypes.Add (KKTDeviceTypes.Unknown);
@@ -399,7 +419,7 @@ namespace RD_AAOW
 					}
 
 				// Питание
-				switch (values[2][4])
+				switch (values[fieldType][fieldTypePower])
 					{
 					case '?':
 						serialAccTypes.Add (KKTAccTypes.Unknown);
@@ -420,16 +440,16 @@ namespace RD_AAOW
 				// Заводской номер
 				if (!flags.HasFlag (KKTSerialFlags.UnknownSignature))
 					{
-					serialLengths.Add (uint.Parse (values[5]));
+					serialLengths.Add (uint.Parse (values[fieldSNLength]));
 					if (maxSNLength < serialLengths[serialLengths.Count - 1])
 						maxSNLength = serialLengths[serialLengths.Count - 1];
 
-					serialSamples.Add (values[6]);
-					serialOffsets.Add (uint.Parse (values[7]));
+					serialSamples.Add (values[fieldSNSignature]);
+					serialOffsets.Add (uint.Parse (values[fieldSNOffset]));
 
 					// > Все известные сигнатуры
 					if (!flags.HasFlag (KKTSerialFlags.NameChanged))
-						registryStats[1]++;
+						registryStats[statsKnownSignatures]++;
 					}
 				else
 					{
@@ -442,49 +462,48 @@ namespace RD_AAOW
 				if (!state.HasFlag (FFDSupportStates.Supported12))
 					{
 					flags |= KKTSerialFlags.DoesntSupportActualFFD;
-					registryStats[5]++;
+					registryStats[statsDontSupport12]++;
 					}
 				serialFlags.Add (flags);
 
 				// > Точно известные сигнатуры
 				if (flags.HasFlag (KKTSerialFlags.SerialIsKnown) &&
 					!flags.HasFlag (KKTSerialFlags.NameChanged))
-					registryStats[2]++;
+					registryStats[statsPreciseSignatures]++;
 
 				// > Исключённые из реестра
 				if (flags.HasFlag (KKTSerialFlags.RemovedFromRegistry))
-					registryStats[3]++;
+					registryStats[statsExcluded]++;
 
 				// ТС ПИоТ
-				switch (values[2][5])
+				switch (values[fieldTSPI])
 					{
-					case '?':
+					case "?":
 						serialTSPI.Add ("отсутствуют");
 						break;
 
-					case 'U':
+					case "!":
 						serialTSPI.Add ("не поддерживаются");
 						break;
 
 					default:
-						int tsMapIdx = tsMapNames.IndexOf (values[2][5]);
-						byte[] tsIndexes = tsMapIndexes[tsMapIdx];
-
 						string tsLine = "";
-						for (int t = 0; t < tsIndexes.Length; t++)
+						for (int t = 0; t < values[fieldTSPI].Length; t++)
 							{
-							string tsName = tspiValues[tsIndexes[t] - 1][1];
-							int left = tsName.IndexOf ('\t');
+							int idx = tspiAliases.IndexOf (values[fieldTSPI][t]);
+							string tsName = tspiValues2[idx][2];
 
-							if (tsIndexes.Length > 1)
+							if (values[fieldTSPI].Length > 1)
 								tsLine += (RDLocale.RN + "    ");
-							tsLine += tsName.Substring (left + 1);
+							tsLine += tsName;
 							}
 
 						serialTSPI.Add (tsLine);
 
 						// > Имеющие ТС ПИоТ
-						registryStats[4]++;
+						if (!flags.HasFlag (KKTSerialFlags.DifferentImplementations) &&
+							!flags.HasFlag (KKTSerialFlags.NameChanged))
+							registryStats[statsSupportTSPI]++;
 						break;
 					}
 				}
@@ -777,12 +796,11 @@ namespace RD_AAOW
 			{
 			get
 				{
-				uint tsPart = 100 * registryStats[4] / registryStats[ffdStatsBase + 3];
+				uint tsPart = 100 * registryStats[statsSupportTSPI] / registryStats[ffdStatsBase + 3];
 
-#if ANDROID
 				string res = "Моделей ККТ в реестре ФНС" + RDLocale.RN +
 					"(на " + RDGenerics.BuildDateTime + "): " +
-					registryStats[0].ToString () + RDLocale.RNRN;
+					registryStats[statsTotal].ToString () + RDLocale.RNRN;
 				res += "Из них поддерживают:" + RDLocale.RN;
 
 				for (int i = 0; i < ffdNames.Length; i++)
@@ -790,40 +808,17 @@ namespace RD_AAOW
 						registryStats[ffdStatsBase + i].ToString () + RDLocale.RN;
 
 				res += "    из них имеют ТС ПИоТ: " +
-					registryStats[4].ToString () + " (" +
+					registryStats[statsSupportTSPI].ToString () + " (" +
 					tsPart.ToString () + "%)" + RDLocale.RN;
 
 				res += RDLocale.RN + "Известно сигнатур ЗН: " +
-					registryStats[1] + RDLocale.RN;
-				res += "  из них – точно: " + registryStats[2] + RDLocale.RN;
+					registryStats[statsKnownSignatures] + RDLocale.RN;
+				res += "  из них – точно: " + registryStats[statsPreciseSignatures] + RDLocale.RN;
 
 				res += RDLocale.RN + "Исключены из реестра: " +
-					registryStats[3];
+					registryStats[statsExcluded];
 				res += RDLocale.RN + "Подлежат исключению " + RDLocale.RN +
-					"с 1 сентября 2027 года: " + registryStats[5];
-#else
-				string res = "\tМоделей ККТ в реестре ФНС" + RDLocale.RN +
-					"\t(на " + RDGenerics.BuildDateTime + "):\t" +
-					registryStats[0].ToString () + RDLocale.RNRN;
-				res += "\tИз них поддерживают:" + RDLocale.RN;
-
-				for (int i = 0; i < ffdNames.Length; i++)
-					res += "\t  ФФД " + ffdNames[i] + ":  \t\t" +
-						registryStats[ffdStatsBase + i].ToString () + RDLocale.RN;
-
-				res += "\t    из них имеют ТС ПИоТ:\t" +
-					registryStats[4].ToString () + " (" +
-					tsPart.ToString () + "%)" + RDLocale.RN;
-
-				res += RDLocale.RN + "\tИзвестно сигнатур ЗН:\t" +
-					registryStats[1] + RDLocale.RN;
-				res += "\t  из них – точно:\t\t" + registryStats[2] + RDLocale.RN;
-
-				res += RDLocale.RN + "\tИсключены из реестра:\t" +
-					registryStats[3];
-				res += RDLocale.RN + "\tПодлежат исключению " + RDLocale.RN +
-					"\tс 1 сентября 2027 года:\t" + registryStats[5];
-#endif
+					"с 1 сентября 2027 года: " + registryStats[statsDontSupport12];
 
 				return res;
 				}
